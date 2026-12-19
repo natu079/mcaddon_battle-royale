@@ -2,6 +2,7 @@ import {
   CommandPermissionLevel,
   CustomCommandParamType,
   CustomCommandStatus,
+  MolangVariableMap,
   Player,
   system,
   world,
@@ -367,12 +368,74 @@ function updateParachutes(match: MatchState): void {
   }
 }
 
+function spawnZoneWallParticles(
+  match: MatchState,
+  radius: number,
+  shrinking: boolean
+): void {
+  if (radius <= 0) return;
+  const participants = getOnlineParticipants(match);
+  if (participants.length === 0) return;
+  let dimension;
+  try {
+    dimension = world.getDimension(match.dimensionId);
+  } catch {
+    return;
+  }
+  const circumference = 2 * Math.PI * radius;
+  const count = Math.min(100, Math.max(12, Math.ceil(circumference / 2.5)));
+  const molang = new MolangVariableMap();
+  if (shrinking) {
+    molang.setColorRGB("variable.color", { red: 1.0, green: 0.35, blue: 0.55 });
+  } else {
+    molang.setColorRGB("variable.color", { red: 0.15, green: 0.8, blue: 1.0 });
+  }
+
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const x = match.center.x + Math.cos(angle) * radius;
+    const z = match.center.z + Math.sin(angle) * radius;
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    try {
+      if (!dimension.isChunkLoaded({ x: bx, y: match.center.y, z: bz })) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    let baseY = match.center.y;
+    try {
+      const top = dimension.getTopmostBlock({ x: bx, z: bz });
+      if (top) baseY = top.location.y + 1;
+    } catch {
+      // use center y
+    }
+    for (let layer = 0; layer < 4; layer++) {
+      const y = baseY + 0.4 + layer * 1.5;
+      try {
+        dimension.spawnParticle(
+          "minecraft:colored_flame_particle",
+          { x, y, z },
+          molang
+        );
+      } catch {
+        break;
+      }
+    }
+  }
+}
+
 function handleBattlePhase(match: MatchState): void {
   const now = system.currentTick;
   const elapsed = now - match.battleStartTick;
   const zone = computeZoneState(elapsed, match.radius);
   const remaining = aliveCount(match);
   const damageTick = now % ZONE_DAMAGE_INTERVAL_TICKS === 0;
+
+  if (now % 10 === 0) {
+    spawnZoneWallParticles(match, zone.radius, zone.shrinking);
+  }
 
   for (const player of getOnlineParticipants(match)) {
     const part = match.participants[player.id];
