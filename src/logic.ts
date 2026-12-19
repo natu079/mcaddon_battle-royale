@@ -1,0 +1,151 @@
+export type Lang = "ja" | "en";
+
+export const DEFAULT_ZONE_RADIUS = 40;
+export const MIN_ZONE_RADIUS = 8;
+export const MAX_ZONE_RADIUS = 200;
+export const DROP_HEIGHT = 32;
+export const TRANSPORT_TICKS = 360;
+export const ZONE_DAMAGE = 2;
+export const ZONE_DAMAGE_INTERVAL_TICKS = 20;
+
+export interface ZoneStage {
+  holdTicks: number;
+  shrinkTicks: number;
+  toScale: number;
+}
+
+export const ZONE_STAGES: ZoneStage[] = [
+  { holdTicks: 400, shrinkTicks: 0, toScale: 1 },
+  { holdTicks: 0, shrinkTicks: 240, toScale: 0.65 },
+  { holdTicks: 200, shrinkTicks: 240, toScale: 0.4 },
+  { holdTicks: 200, shrinkTicks: 240, toScale: 0.2 },
+  { holdTicks: 200, shrinkTicks: 240, toScale: 0.08 },
+];
+
+export interface ZoneState {
+  radius: number;
+  shrinking: boolean;
+  done: boolean;
+  nextInTicks: number;
+}
+
+export function computeZoneState(elapsedTicks: number, baseRadius: number): ZoneState {
+  let remaining = Math.max(0, elapsedTicks);
+  let scale = 1;
+  for (const stage of ZONE_STAGES) {
+    if (stage.holdTicks > 0) {
+      if (remaining < stage.holdTicks) {
+        return {
+          radius: baseRadius * scale,
+          shrinking: false,
+          done: false,
+          nextInTicks: stage.holdTicks - remaining,
+        };
+      }
+      remaining -= stage.holdTicks;
+    }
+    if (stage.shrinkTicks > 0) {
+      if (remaining < stage.shrinkTicks) {
+        const from = scale;
+        const progress = remaining / stage.shrinkTicks;
+        return {
+          radius: baseRadius * (from + (stage.toScale - from) * progress),
+          shrinking: true,
+          done: false,
+          nextInTicks: stage.shrinkTicks - remaining,
+        };
+      }
+      remaining -= stage.shrinkTicks;
+      scale = stage.toScale;
+    }
+  }
+  return {
+    radius: baseRadius * scale,
+    shrinking: false,
+    done: true,
+    nextInTicks: 0,
+  };
+}
+
+export const TEXT: Record<string, Record<Lang, string>> = {
+  playerOnly: {
+    ja: "プレイヤーのみ実行できます",
+    en: "Player only",
+  },
+  alreadyRunning: {
+    ja: "すでに試合中です",
+    en: "A match is already running",
+  },
+  notRunning: {
+    ja: "試合は開催されていません",
+    en: "No match is running",
+  },
+  start: {
+    ja: "Battle Royale 開始！ 輸送機に乗っています。スニークで飛び降りよう",
+    en: "Battle Royale started! You are on the transport. Sneak to jump out",
+  },
+  transportHud: {
+    ja: "§e輸送中 {percent}%§r  §7スニークで飛び降りる§r",
+    en: "§eIn transit {percent}%§r  §7Sneak to jump out§r",
+  },
+  parachute: {
+    ja: "§bパラシュート降下中§r",
+    en: "§bParachuting§r",
+  },
+  landed: {
+    ja: "着地！ 生き残れ！",
+    en: "Landed! Survive!",
+  },
+  dropStart: {
+    ja: "降下開始！",
+    en: "Drop started!",
+  },
+  eliminated: {
+    ja: "{name} が脱落！ 残り {remaining}人",
+    en: "{name} was eliminated! {remaining} remaining",
+  },
+  winner: {
+    ja: "{name} の勝利！",
+    en: "{name} wins!",
+  },
+  draw: {
+    ja: "引き分け！",
+    en: "Draw!",
+  },
+  stopped: {
+    ja: "試合を中止しました",
+    en: "Match stopped",
+  },
+  zoneOutside: {
+    ja: "§c安地外！ ダメージを受けています§r",
+    en: "§cOutside the safe zone! Taking damage§r",
+  },
+  bracketHud: {
+    ja: "§6BR§r | 残り {remaining}人 | 半径 {radius}m | {zone}",
+    en: "§6BR§r | {remaining} left | Radius {radius}m | {zone}",
+  },
+  zoneNext: {
+    ja: "縮小まで {seconds}秒",
+    en: "shrink in {seconds}s",
+  },
+  zoneShrinking: {
+    ja: "縮小中",
+    en: "shrinking",
+  },
+  zoneFinal: {
+    ja: "最終エリア",
+    en: "final zone",
+  },
+};
+
+export function text(
+  lang: Lang,
+  key: string,
+  vars: Record<string, string> = {}
+): string {
+  let out = TEXT[key]?.[lang] ?? TEXT[key]?.en ?? key;
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.replaceAll(`{${k}}`, v);
+  }
+  return out;
+}

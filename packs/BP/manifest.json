@@ -1,8 +1,8 @@
 {
   "format_version": 2,
   "header": {
-    "name": "battle-royale BP",
-    "description": "battle-royale behavior pack",
+    "name": "Battle Royale BP",
+    "description": "Battle Royale BP — transport, parachute, and shrinking zone",
     "uuid": "aafd62b4-91a5-4804-b605-cc4793f0201c",
     "version": [
       0,
