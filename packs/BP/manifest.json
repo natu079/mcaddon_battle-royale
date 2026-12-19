@@ -1,0 +1,58 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "battle-royale BP",
+    "description": "battle-royale behavior pack",
+    "uuid": "aafd62b4-91a5-4804-b605-cc4793f0201c",
+    "version": [
+      0,
+      1,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      70
+    ]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "c77e3709-6ac5-4fec-9b3f-9cea4268dcd3",
+      "version": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "d05973b8-0072-4602-883d-eb9b87dd95bc",
+      "version": [
+        0,
+        1,
+        0
+      ],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.12.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.4.0"
+    },
+    {
+      "uuid": "0409a8f2-7a16-4651-8e0e-9536ad12a1ae",
+      "version": [
+        0,
+        1,
+        0
+      ]
+    }
+  ]
+}

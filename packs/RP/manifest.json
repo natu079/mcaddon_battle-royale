@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "battle-royale RP",
+    "description": "battle-royale resource pack",
+    "uuid": "0409a8f2-7a16-4651-8e0e-9536ad12a1ae",
+    "version": [
+      0,
+      1,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      70
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "f7c8d15e-de8b-44ad-93ff-cd70c04e2bbe",
+      "version": [
+        0,
+        1,
+        0
+      ]
+    }
+  ]
+}
