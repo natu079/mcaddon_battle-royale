@@ -41,6 +41,7 @@ const PROP_SPAWN_X = "battle_royale:spawn_x";
 const PROP_SPAWN_Y = "battle_royale:spawn_y";
 const PROP_SPAWN_Z = "battle_royale:spawn_z";
 const PROP_SPAWN_DIM = "battle_royale:spawn_dim";
+const PROP_PENDING_MODES = "battle_royale:pending_modes";
 
 const SPAWN_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
@@ -172,6 +173,74 @@ function loadSpawn(): void {
   }
 }
 
+function isRestorableGameMode(value: unknown): value is GameMode {
+  return (
+    value === GameMode.Survival ||
+    value === GameMode.Creative ||
+    value === GameMode.Adventure ||
+    value === GameMode.Spectator
+  );
+}
+
+function readPendingModes(): Record<string, GameMode> {
+  try {
+    const raw = world.getDynamicProperty(PROP_PENDING_MODES);
+    if (typeof raw !== "string") return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const out: Record<string, GameMode> = {};
+    for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (isRestorableGameMode(value)) {
+        out[name] = value;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function savePendingModes(modes: Record<string, GameMode>): void {
+  try {
+    if (Object.keys(modes).length === 0) {
+      world.setDynamicProperty(PROP_PENDING_MODES, undefined);
+    } else {
+      world.setDynamicProperty(PROP_PENDING_MODES, JSON.stringify(modes));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function rememberPendingMode(player: Player, mode: GameMode): void {
+  const modes = readPendingModes();
+  modes[player.name] = mode;
+  savePendingModes(modes);
+}
+
+function removePendingMode(player: Player): void {
+  const modes = readPendingModes();
+  if (!(player.name in modes)) return;
+  delete modes[player.name];
+  savePendingModes(modes);
+}
+
+function restorePendingMode(player: Player): boolean {
+  const modes = readPendingModes();
+  const mode = modes[player.name];
+  if (mode === undefined) return false;
+  try {
+    player.setGameMode(mode);
+  } catch {
+    return false;
+  }
+  delete modes[player.name];
+  savePendingModes(modes);
+  return true;
+}
+
 function baseCenter(base: BaseRegistration): Vector3 {
   return { x: base.x + 0.5, y: base.y + 1, z: base.z + 0.5 };
 }
@@ -183,12 +252,6 @@ function spawnLocationForIndex(spawn: BaseRegistration, index: number): Vector3 
     y: spawn.y + 1,
     z: spawn.z + 0.5 + (offset[1] ?? 0),
   };
-}
-
-function teleportToSpawnBlock(player: Player, index: number): void {
-  const spawn = registeredSpawn;
-  if (!spawn) return;
-  teleportPlayer(player, spawn.dimensionId, spawnLocationForIndex(spawn, index));
 }
 
 function currentZoneCenter(match: MatchState, centerProgress: number): {
@@ -407,6 +470,16 @@ function startMatch(
     } catch {
       // fallback
     }
+    if (
+      previousGameMode === GameMode.Creative ||
+      previousGameMode === GameMode.Spectator
+    ) {
+      try {
+        player.setGameMode(GameMode.Survival);
+      } catch {
+        // ignore
+      }
+    }
     participants[player.id] = {
       playerId: player.id,
       name: player.name,
@@ -461,8 +534,24 @@ function restoreParticipantGameMode(match: MatchState, player: Player): void {
   if (!part) return;
   try {
     player.setGameMode(part.previousGameMode);
+    removePendingMode(player);
   } catch {
-    // ignore
+    // keep pending mode so it can be restored on a later join
+  }
+}
+
+function spawnIndexForPlayer(player: Player): number {
+  const players = world.getPlayers();
+  const index = players.findIndex((p) => p.id === player.id);
+  return index >= 0 ? index : 0;
+}
+
+function placePlayerInLobby(player: Player, allowPendingRestore: boolean): void {
+  if (allowPendingRestore) {
+    restorePendingMode(player);
+  }
+  if (registeredSpawn) {
+    teleportPlayerToSpawnPoint(player, spawnIndexForPlayer(player));
   }
 }
 
@@ -492,8 +581,11 @@ function stopMatch(): void {
   let index = 0;
   for (const player of world.getPlayers()) {
     removeSlowFalling(player);
-    restoreParticipantGameMode(match, player);
     if (match.participants[player.id]) {
+      restoreParticipantGameMode(match, player);
+      teleportPlayerToSpawnPoint(player, index, match);
+      index += 1;
+    } else if (restorePendingMode(player)) {
       teleportPlayerToSpawnPoint(player, index, match);
       index += 1;
     }
@@ -514,6 +606,12 @@ function finishMatch(winnerName?: string): void {
       : text(lang, "draw");
     tell(player, message);
     showTitle(player, `§6${message}§r`);
+    actionBar(
+      player,
+      text(lang, "endCountdown", {
+        seconds: String(Math.ceil(END_COUNTDOWN_TICKS / 20)),
+      })
+    );
     playSound(player, "random.levelup", 0.9, 1.1);
   }
 }
@@ -528,6 +626,9 @@ function finalizeMatchEnd(match: MatchState): void {
       restoreParticipantGameMode(match, player);
       teleportPlayerToSpawnPoint(player, index, match);
       index += 1;
+    } else if (restorePendingMode(player)) {
+      teleportPlayerToSpawnPoint(player, index, match);
+      index += 1;
     }
     tell(player, text(langOf(player), "returnedToSpawn"));
   }
@@ -536,9 +637,12 @@ function finalizeMatchEnd(match: MatchState): void {
 function handleEndingPhase(match: MatchState): void {
   const now = system.currentTick;
   const elapsed = now - match.endCountdownStartTick;
-  const remainingTicks = Math.max(0, END_COUNTDOWN_TICKS - elapsed);
-  const seconds = Math.max(0, Math.ceil(remainingTicks / 20));
-  if (now % 20 === 0 || remainingTicks === 0) {
+  if (elapsed >= END_COUNTDOWN_TICKS) {
+    finalizeMatchEnd(match);
+    return;
+  }
+  if (elapsed % 20 === 0) {
+    const seconds = Math.max(1, Math.ceil((END_COUNTDOWN_TICKS - elapsed) / 20));
     for (const player of world.getPlayers()) {
       actionBar(
         player,
@@ -546,12 +650,13 @@ function handleEndingPhase(match: MatchState): void {
       );
     }
   }
-  if (elapsed >= END_COUNTDOWN_TICKS) {
-    finalizeMatchEnd(match);
-  }
 }
 
 function enterSpectator(player: Player, match: MatchState): void {
+  const part = match.participants[player.id];
+  if (part) {
+    rememberPendingMode(player, part.previousGameMode);
+  }
   try {
     player.setGameMode(GameMode.Spectator);
   } catch (e) {
@@ -839,10 +944,8 @@ world.afterEvents.entityDie.subscribe((event) => {
     damageSource.damagingEntity.id !== dead.id
       ? damageSource.damagingEntity
       : undefined;
-  system.run(() => {
-    removeSlowFalling(dead);
-    handleElimination(dead.id, dead.name, killer);
-  });
+  removeSlowFalling(dead);
+  handleElimination(dead.id, dead.name, killer);
 });
 
 world.afterEvents.playerLeave.subscribe((event) => {
@@ -865,15 +968,11 @@ world.afterEvents.playerSpawn.subscribe((event) => {
       system.run(() => enterSpectator(player, match));
       return;
     }
-    if (registeredSpawn) {
-      system.run(() => teleportPlayerToSpawnPoint(player, 0));
-    }
+    system.run(() => placePlayerInLobby(player, !match || match.phase === "ended"));
     return;
   }
   if (!match || match.phase === "ended") {
-    if (registeredSpawn) {
-      system.run(() => teleportPlayerToSpawnPoint(player, 0));
-    }
+    system.run(() => placePlayerInLobby(player, true));
     return;
   }
   const part = match.participants[player.id];
@@ -881,9 +980,7 @@ world.afterEvents.playerSpawn.subscribe((event) => {
     system.run(() => enterSpectator(player, match));
     return;
   }
-  if (registeredSpawn) {
-    system.run(() => teleportPlayerToSpawnPoint(player, 0));
-  }
+  system.run(() => placePlayerInLobby(player, false));
 });
 
 system.beforeEvents.startup.subscribe((event) => {

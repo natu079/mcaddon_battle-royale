@@ -36,7 +36,11 @@ export function buildZoneStages(
   const shrinkTicks = Math.max(1, Math.round(shrinkSeconds * 20));
   const safeRadius = Math.max(1, baseRadius);
   const finalScale = Math.min(1, 1 / safeRadius);
-  const targets: number[] = [...ZONE_SHRINK_TARGETS, finalScale];
+  // Skip percentage stages that would shrink below the absolute 1-block final radius
+  const targets: number[] = ZONE_SHRINK_TARGETS.filter(
+    (scale) => scale * safeRadius > 1 + 1e-9
+  );
+  targets.push(finalScale);
   const stages: ZoneStage[] = [];
   let scale = 1;
   if (holdTicks > 0) {
