@@ -29,9 +29,16 @@ export interface ZoneState {
   shrinking: boolean;
   done: boolean;
   nextInTicks: number;
+  centerProgress: number;
 }
 
 export function computeZoneState(elapsedTicks: number, baseRadius: number): ZoneState {
+  const finalScale = ZONE_STAGES[ZONE_STAGES.length - 1]?.toScale ?? 1;
+  const progressForScale = (scale: number): number => {
+    if (finalScale >= 1) return 1;
+    const p = (1 - scale) / (1 - finalScale);
+    return Math.min(1, Math.max(0, p));
+  };
   let remaining = Math.max(0, elapsedTicks);
   let scale = 1;
   for (const stage of ZONE_STAGES) {
@@ -42,6 +49,7 @@ export function computeZoneState(elapsedTicks: number, baseRadius: number): Zone
           shrinking: false,
           done: false,
           nextInTicks: stage.holdTicks - remaining,
+          centerProgress: progressForScale(scale),
         };
       }
       remaining -= stage.holdTicks;
@@ -50,11 +58,13 @@ export function computeZoneState(elapsedTicks: number, baseRadius: number): Zone
       if (remaining < stage.shrinkTicks) {
         const from = scale;
         const progress = remaining / stage.shrinkTicks;
+        const currentScale = from + (stage.toScale - from) * progress;
         return {
-          radius: baseRadius * (from + (stage.toScale - from) * progress),
+          radius: baseRadius * currentScale,
           shrinking: true,
           done: false,
           nextInTicks: stage.shrinkTicks - remaining,
+          centerProgress: progressForScale(currentScale),
         };
       }
       remaining -= stage.shrinkTicks;
@@ -66,6 +76,7 @@ export function computeZoneState(elapsedTicks: number, baseRadius: number): Zone
     shrinking: false,
     done: true,
     nextInTicks: 0,
+    centerProgress: 1,
   };
 }
 
@@ -145,6 +156,14 @@ export const TEXT: Record<string, Record<Lang, string>> = {
   baseRegistered: {
     ja: "ベースブロックを中心に設定しました（半径 {radius}）",
     en: "Base block registered as center (radius {radius})",
+  },
+  baseLimit: {
+    ja: "ベースブロックはワールドに1つだけです。既存のベースブロックを壊してから置いてください",
+    en: "Only one Base Block is allowed per world. Break the existing one first",
+  },
+  baseRemoved: {
+    ja: "ベースブロックの登録を解除しました",
+    en: "Base block registration cleared",
   },
 };
 

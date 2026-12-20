@@ -24,6 +24,10 @@ import {
 
 const PREFIX = "§b[Battle Royale]§r";
 const PROP_RADIUS = "battle_royale:radius";
+const PROP_BASE_X = "battle_royale:base_x";
+const PROP_BASE_Y = "battle_royale:base_y";
+const PROP_BASE_Z = "battle_royale:base_z";
+const PROP_BASE_DIM = "battle_royale:base_dim";
 
 type Phase = "transport" | "battle" | "ended";
 
@@ -40,6 +44,7 @@ interface MatchState {
   phase: Phase;
   dimensionId: string;
   center: Vector3;
+  finalCenter: { x: number; z: number };
   radius: number;
   transportStart: Vector3;
   transportEnd: Vector3;
@@ -49,14 +54,67 @@ interface MatchState {
   participants: Record<string, ParticipantState>;
 }
 
-let activeMatch: MatchState | null = null;
-let configuredRadius = DEFAULT_ZONE_RADIUS;
-let registeredBase: {
+interface BaseRegistration {
   x: number;
   y: number;
   z: number;
   dimensionId: string;
-} | null = null;
+}
+
+let activeMatch: MatchState | null = null;
+let configuredRadius = DEFAULT_ZONE_RADIUS;
+let registeredBase: BaseRegistration | null = null;
+
+function persistBase(): void {
+  try {
+    if (registeredBase) {
+      world.setDynamicProperty(PROP_BASE_X, registeredBase.x);
+      world.setDynamicProperty(PROP_BASE_Y, registeredBase.y);
+      world.setDynamicProperty(PROP_BASE_Z, registeredBase.z);
+      world.setDynamicProperty(PROP_BASE_DIM, registeredBase.dimensionId);
+    } else {
+      world.setDynamicProperty(PROP_BASE_X, undefined);
+      world.setDynamicProperty(PROP_BASE_Y, undefined);
+      world.setDynamicProperty(PROP_BASE_Z, undefined);
+      world.setDynamicProperty(PROP_BASE_DIM, undefined);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function loadBase(): void {
+  try {
+    const x = world.getDynamicProperty(PROP_BASE_X);
+    const y = world.getDynamicProperty(PROP_BASE_Y);
+    const z = world.getDynamicProperty(PROP_BASE_Z);
+    const dim = world.getDynamicProperty(PROP_BASE_DIM);
+    if (
+      typeof x === "number" &&
+      typeof y === "number" &&
+      typeof z === "number" &&
+      typeof dim === "string"
+    ) {
+      registeredBase = { x, y, z, dimensionId: dim };
+    }
+  } catch {
+    registeredBase = null;
+  }
+}
+
+function baseCenter(base: BaseRegistration): Vector3 {
+  return { x: base.x + 0.5, y: base.y + 1, z: base.z + 0.5 };
+}
+
+function currentZoneCenter(match: MatchState, centerProgress: number): {
+  x: number;
+  z: number;
+} {
+  return {
+    x: match.center.x + (match.finalCenter.x - match.center.x) * centerProgress,
+    z: match.center.z + (match.finalCenter.z - match.center.z) * centerProgress,
+  };
+}
 
 const TRANSPORT_FORMATION: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, 0],
@@ -215,8 +273,14 @@ function startMatch(
     z: originPlayer.location.z,
   };
   const dimensionId = dimensionIdOverride ?? originPlayer.dimension.id;
-  const routeHalf = radius * 0.8;
+  const routeHalf = radius;
   const transportY = center.y + DROP_HEIGHT;
+  const finalAngle = Math.random() * Math.PI * 2;
+  const finalOffset = Math.random() * radius * 0.5;
+  const finalCenter = {
+    x: center.x + Math.cos(finalAngle) * finalOffset,
+    z: center.z + Math.sin(finalAngle) * finalOffset,
+  };
   const transportStart: Vector3 = {
     x: center.x - routeHalf,
     y: transportY,
@@ -251,6 +315,7 @@ function startMatch(
     phase: "transport",
     dimensionId,
     center,
+    finalCenter,
     radius,
     transportStart,
     transportEnd,
@@ -384,6 +449,7 @@ function updateParachutes(match: MatchState): void {
 
 function spawnZoneWallParticles(
   match: MatchState,
+  center: { x: number; z: number },
   radius: number,
   shrinking: boolean
 ): void {
@@ -407,8 +473,8 @@ function spawnZoneWallParticles(
 
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
-    const x = match.center.x + Math.cos(angle) * radius;
-    const z = match.center.z + Math.sin(angle) * radius;
+    const x = center.x + Math.cos(angle) * radius;
+    const z = center.z + Math.sin(angle) * radius;
     const bx = Math.floor(x);
     const bz = Math.floor(z);
     try {
@@ -446,9 +512,10 @@ function handleBattlePhase(match: MatchState): void {
   const zone = computeZoneState(elapsed, match.radius);
   const remaining = aliveCount(match);
   const damageTick = now % ZONE_DAMAGE_INTERVAL_TICKS === 0;
+  const currentCenter = currentZoneCenter(match, zone.centerProgress);
 
   if (now % 8 === 0) {
-    spawnZoneWallParticles(match, zone.radius, zone.shrinking);
+    spawnZoneWallParticles(match, currentCenter, zone.radius, zone.shrinking);
   }
 
   for (const player of getOnlineParticipants(match)) {
@@ -459,8 +526,8 @@ function handleBattlePhase(match: MatchState): void {
     if (!part.landed) {
       if (now % 5 === 0) actionBar(player, text(lang, "parachute"));
     } else {
-      const dx = player.location.x - match.center.x;
-      const dz = player.location.z - match.center.z;
+      const dx = player.location.x - currentCenter.x;
+      const dz = player.location.z - currentCenter.z;
       const outside =
         player.dimension.id !== match.dimensionId ||
         dx * dx + dz * dz > zone.radius * zone.radius;
@@ -526,6 +593,7 @@ world.afterEvents.worldLoad.subscribe(() => {
   } catch {
     // ignore
   }
+  loadBase();
   console.log("[battle-royale] loaded");
 });
 
@@ -550,18 +618,57 @@ world.afterEvents.playerLeave.subscribe((event) => {
 
 system.beforeEvents.startup.subscribe((event) => {
   event.blockComponentRegistry.registerCustomComponent("battle_royale:interactive", {
+    beforeOnPlayerPlace: (placeEvent) => {
+      if (!registeredBase) return;
+      placeEvent.cancel = true;
+      const player = placeEvent.player;
+      if (player) {
+        tell(player, text(langOf(player), "baseLimit"));
+      }
+    },
+    onPlace: (placeEvent) => {
+      const block = placeEvent.block;
+      registeredBase = {
+        x: block.location.x,
+        y: block.location.y,
+        z: block.location.z,
+        dimensionId: block.dimension.id,
+      };
+      persistBase();
+    },
+    onPlayerBreak: (breakEvent) => {
+      const block = breakEvent.block;
+      const base = registeredBase;
+      if (
+        base &&
+        base.x === block.location.x &&
+        base.y === block.location.y &&
+        base.z === block.location.z &&
+        base.dimensionId === block.dimension.id
+      ) {
+        registeredBase = null;
+        persistBase();
+        const player = breakEvent.player;
+        if (player) {
+          tell(player, text(langOf(player), "baseRemoved"));
+        }
+      }
+    },
     onPlayerInteract: (interactEvent) => {
       const player = interactEvent.player;
       if (!player) return;
       const block = interactEvent.block;
       if (block.typeId !== BASE_BLOCK_ID) return;
-      const center: Vector3 = {
-        x: block.location.x + 0.5,
-        y: block.location.y + 1,
-        z: block.location.z + 0.5,
+      const base: BaseRegistration = {
+        x: block.location.x,
+        y: block.location.y,
+        z: block.location.z,
+        dimensionId: block.dimension.id,
       };
-      const dimId = block.dimension.id;
-      registeredBase = { x: center.x, y: center.y, z: center.z, dimensionId: dimId };
+      registeredBase = base;
+      persistBase();
+      const center = baseCenter(base);
+      const dimId = base.dimensionId;
       system.run(() => {
         const lang = langOf(player);
         if (activeMatch && activeMatch.phase !== "ended") {
@@ -601,11 +708,7 @@ system.beforeEvents.startup.subscribe((event) => {
           startMatch(
             player,
             radius,
-            {
-              x: registeredBase.x,
-              y: registeredBase.y,
-              z: registeredBase.z,
-            },
+            baseCenter(registeredBase),
             registeredBase.dimensionId
           );
         } else {
