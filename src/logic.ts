@@ -199,6 +199,14 @@ export const TEXT: Record<string, Record<Lang, string>> = {
     ja: "スポーン地点へ戻りました",
     en: "Returned to the spawn point",
   },
+  gamemodeSet: {
+    ja: "ゲームモードを {mode} に変更しました",
+    en: "Game mode changed to {mode}",
+  },
+  gamemodeInvalid: {
+    ja: "モードは creative / survival / adventure / spectator から指定してください",
+    en: "Mode must be creative, survival, adventure, or spectator",
+  },
 };
 
 export function text(

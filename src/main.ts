@@ -968,6 +968,57 @@ system.beforeEvents.startup.subscribe((event) => {
 
   event.customCommandRegistry.registerCommand(
     {
+      name: "battle_royale:gamemode",
+      description: "自分のゲームモードを切り替えます（creative / survival / adventure / spectator）",
+      permissionLevel: CommandPermissionLevel.Any,
+      cheatsRequired: false,
+      mandatoryParameters: [
+        { name: "mode", type: CustomCommandParamType.String },
+      ],
+    },
+    (origin, modeArg) => {
+      const player = origin.sourceEntity;
+      if (!(player instanceof Player)) {
+        return { status: CustomCommandStatus.Failure, message: "Player only" };
+      }
+      const raw = typeof modeArg === "string" ? modeArg.toLowerCase() : "";
+      const modes: Record<string, GameMode> = {
+        creative: GameMode.Creative,
+        c: GameMode.Creative,
+        "1": GameMode.Creative,
+        survival: GameMode.Survival,
+        s: GameMode.Survival,
+        "0": GameMode.Survival,
+        adventure: GameMode.Adventure,
+        a: GameMode.Adventure,
+        "2": GameMode.Adventure,
+        spectator: GameMode.Spectator,
+        sp: GameMode.Spectator,
+        "6": GameMode.Spectator,
+      };
+      const mode = modes[raw];
+      if (mode === undefined) {
+        return {
+          status: CustomCommandStatus.Failure,
+          message: "Mode must be creative, survival, adventure, or spectator",
+        };
+      }
+      system.run(() => {
+        const lang = langOf(player);
+        try {
+          player.setGameMode(mode);
+          tell(player, text(lang, "gamemodeSet", { mode: raw }));
+        } catch (e) {
+          console.warn(`[battle-royale] gamemode change failed: ${e}`);
+          tell(player, text(lang, "gamemodeInvalid"));
+        }
+      });
+      return { status: CustomCommandStatus.Success };
+    }
+  );
+
+  event.customCommandRegistry.registerCommand(
+    {
       name: "battle_royale:stop",
       description: "進行中のバトロワを中止します",
       permissionLevel: CommandPermissionLevel.Any,

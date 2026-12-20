@@ -62,6 +62,7 @@ Minecraft 統合版（Bedrock Edition）向けの、全員輸送・パラシュ�
 | --- | --- |
 | `/battle_royale:start [radius]` | バトロワ開始。ベースブロックとスポーンブロックの両方が必要。半径は任意（8〜200） |
 | `/battle_royale:radius <radius>` | ベースブロックから開始するときの既定半径を設定（ワールドに保存） |
+| `/battle_royale:gamemode <creative\|survival\|adventure\|spectator>` | 自分のゲームモードを切り替え（クリエイティブで建築、サバイバルで試合など） |
 | `/battle_royale:stop` | 進行中の試合を中止 |
 | `/battle_royale:status` | 輸送進捗または残り人数・現在半径を表示 |
 

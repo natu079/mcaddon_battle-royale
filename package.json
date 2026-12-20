@@ -1,6 +1,6 @@
 {
   "name": "mc-addon-battle-royale",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Battle Royale — Minecraft Bedrock transport, parachute, and shrinking zone addon",
