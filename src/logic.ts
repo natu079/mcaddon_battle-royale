@@ -165,6 +165,10 @@ export const TEXT: Record<string, Record<Lang, string>> = {
     ja: "ベースブロックの登録を解除しました",
     en: "Base block registration cleared",
   },
+  spectating: {
+    ja: "脱落しました。スペクター視点で観戦できます",
+    en: "You were eliminated. You are now spectating",
+  },
 };
 
 export function text(

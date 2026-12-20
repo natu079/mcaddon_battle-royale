@@ -2,6 +2,7 @@ import {
   CommandPermissionLevel,
   CustomCommandParamType,
   CustomCommandStatus,
+  GameMode,
   MolangVariableMap,
   Player,
   system,
@@ -38,6 +39,7 @@ interface ParticipantState {
   landed: boolean;
   eliminated: boolean;
   slot: number;
+  previousGameMode: GameMode;
 }
 
 interface MatchState {
@@ -294,6 +296,12 @@ function startMatch(
 
   const participants: Record<string, ParticipantState> = {};
   players.forEach((player, index) => {
+    let previousGameMode = GameMode.Survival;
+    try {
+      previousGameMode = player.getGameMode();
+    } catch {
+      // fallback
+    }
     participants[player.id] = {
       playerId: player.id,
       name: player.name,
@@ -301,6 +309,7 @@ function startMatch(
       landed: false,
       eliminated: false,
       slot: index,
+      previousGameMode,
     };
     removeSlowFalling(player);
     applySlowFalling(player, 20 * 120);
@@ -334,12 +343,36 @@ function startMatch(
   }
 }
 
+function restoreParticipantGameMode(match: MatchState, player: Player): void {
+  const part = match.participants[player.id];
+  if (!part) return;
+  let wasSpectator = false;
+  try {
+    wasSpectator = player.getGameMode() === GameMode.Spectator;
+  } catch {
+    // ignore
+  }
+  try {
+    player.setGameMode(part.previousGameMode);
+  } catch {
+    // ignore
+  }
+  if (wasSpectator) {
+    teleportPlayer(player, match.dimensionId, {
+      x: match.center.x,
+      y: match.center.y,
+      z: match.center.z,
+    });
+  }
+}
+
 function stopMatch(): void {
   const match = activeMatch;
   if (!match || match.phase === "ended") return;
   activeMatch = null;
   for (const player of world.getPlayers()) {
     removeSlowFalling(player);
+    restoreParticipantGameMode(match, player);
     tell(player, text(langOf(player), "stopped"));
   }
 }
@@ -350,6 +383,7 @@ function finishMatch(winnerName?: string): void {
   match.phase = "ended";
   for (const player of world.getPlayers()) {
     removeSlowFalling(player);
+    restoreParticipantGameMode(match, player);
     const lang = langOf(player);
     const message = winnerName
       ? text(lang, "winner", { name: winnerName })
@@ -358,6 +392,20 @@ function finishMatch(winnerName?: string): void {
     showTitle(player, `§6${message}§r`);
     playSound(player, "random.levelup", 0.9, 1.1);
   }
+}
+
+function enterSpectator(player: Player, match: MatchState): void {
+  try {
+    player.setGameMode(GameMode.Spectator);
+  } catch (e) {
+    console.warn(`[battle-royale] spectator mode failed: ${e}`);
+  }
+  teleportPlayer(player, match.dimensionId, {
+    x: match.center.x,
+    y: match.center.y + 18,
+    z: match.center.z,
+  });
+  tell(player, text(langOf(player), "spectating"));
 }
 
 function handleTransportPhase(match: MatchState): void {
@@ -614,6 +662,16 @@ world.afterEvents.playerLeave.subscribe((event) => {
   const part = match.participants[event.playerId];
   if (!part || part.eliminated) return;
   handleElimination(event.playerId, event.playerName);
+});
+
+world.afterEvents.playerSpawn.subscribe((event) => {
+  if (event.initialSpawn) return;
+  const match = activeMatch;
+  if (!match || match.phase === "ended") return;
+  const part = match.participants[event.player.id];
+  if (!part || !part.eliminated) return;
+  const player = event.player;
+  system.run(() => enterSpectator(player, match));
 });
 
 system.beforeEvents.startup.subscribe((event) => {
