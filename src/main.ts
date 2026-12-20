@@ -13,8 +13,10 @@ import {
   BASE_BLOCK_ID,
   DEFAULT_ZONE_RADIUS,
   DROP_HEIGHT,
+  END_COUNTDOWN_TICKS,
   MAX_ZONE_RADIUS,
   MIN_ZONE_RADIUS,
+  SPAWN_BLOCK_ID,
   TRANSPORT_TICKS,
   ZONE_DAMAGE,
   ZONE_DAMAGE_INTERVAL_TICKS,
@@ -29,8 +31,25 @@ const PROP_BASE_X = "battle_royale:base_x";
 const PROP_BASE_Y = "battle_royale:base_y";
 const PROP_BASE_Z = "battle_royale:base_z";
 const PROP_BASE_DIM = "battle_royale:base_dim";
+const PROP_SPAWN_X = "battle_royale:spawn_x";
+const PROP_SPAWN_Y = "battle_royale:spawn_y";
+const PROP_SPAWN_Z = "battle_royale:spawn_z";
+const PROP_SPAWN_DIM = "battle_royale:spawn_dim";
 
-type Phase = "transport" | "battle" | "ended";
+const SPAWN_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [0, 2],
+];
+
+type Phase = "transport" | "battle" | "ending" | "ended";
 
 interface ParticipantState {
   playerId: string;
@@ -39,6 +58,7 @@ interface ParticipantState {
   landed: boolean;
   eliminated: boolean;
   slot: number;
+  kills: number;
   previousGameMode: GameMode;
 }
 
@@ -53,6 +73,8 @@ interface MatchState {
   transportStartTick: number;
   transportDuration: number;
   battleStartTick: number;
+  endCountdownStartTick: number;
+  winnerName?: string;
   participants: Record<string, ParticipantState>;
 }
 
@@ -66,6 +88,7 @@ interface BaseRegistration {
 let activeMatch: MatchState | null = null;
 let configuredRadius = DEFAULT_ZONE_RADIUS;
 let registeredBase: BaseRegistration | null = null;
+let registeredSpawn: BaseRegistration | null = null;
 
 function persistBase(): void {
   try {
@@ -104,8 +127,60 @@ function loadBase(): void {
   }
 }
 
+function persistSpawn(): void {
+  try {
+    if (registeredSpawn) {
+      world.setDynamicProperty(PROP_SPAWN_X, registeredSpawn.x);
+      world.setDynamicProperty(PROP_SPAWN_Y, registeredSpawn.y);
+      world.setDynamicProperty(PROP_SPAWN_Z, registeredSpawn.z);
+      world.setDynamicProperty(PROP_SPAWN_DIM, registeredSpawn.dimensionId);
+    } else {
+      world.setDynamicProperty(PROP_SPAWN_X, undefined);
+      world.setDynamicProperty(PROP_SPAWN_Y, undefined);
+      world.setDynamicProperty(PROP_SPAWN_Z, undefined);
+      world.setDynamicProperty(PROP_SPAWN_DIM, undefined);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function loadSpawn(): void {
+  try {
+    const x = world.getDynamicProperty(PROP_SPAWN_X);
+    const y = world.getDynamicProperty(PROP_SPAWN_Y);
+    const z = world.getDynamicProperty(PROP_SPAWN_Z);
+    const dim = world.getDynamicProperty(PROP_SPAWN_DIM);
+    if (
+      typeof x === "number" &&
+      typeof y === "number" &&
+      typeof z === "number" &&
+      typeof dim === "string"
+    ) {
+      registeredSpawn = { x, y, z, dimensionId: dim };
+    }
+  } catch {
+    registeredSpawn = null;
+  }
+}
+
 function baseCenter(base: BaseRegistration): Vector3 {
   return { x: base.x + 0.5, y: base.y + 1, z: base.z + 0.5 };
+}
+
+function spawnLocationForIndex(spawn: BaseRegistration, index: number): Vector3 {
+  const offset = SPAWN_OFFSETS[index % SPAWN_OFFSETS.length] ?? [0, 0];
+  return {
+    x: spawn.x + 0.5 + (offset[0] ?? 0),
+    y: spawn.y + 1,
+    z: spawn.z + 0.5 + (offset[1] ?? 0),
+  };
+}
+
+function teleportToSpawnBlock(player: Player, index: number): void {
+  const spawn = registeredSpawn;
+  if (!spawn) return;
+  teleportPlayer(player, spawn.dimensionId, spawnLocationForIndex(spawn, index));
 }
 
 function currentZoneCenter(match: MatchState, centerProgress: number): {
@@ -262,6 +337,10 @@ function startMatch(
     tell(originPlayer, text(lang, "alreadyRunning"));
     return;
   }
+  if (!registeredBase || !registeredSpawn) {
+    tell(originPlayer, text(lang, "needBothBlocks"));
+    return;
+  }
   const players = world.getPlayers();
   if (players.length === 0) {
     tell(originPlayer, text(lang, "noPlayers"));
@@ -269,12 +348,8 @@ function startMatch(
   }
 
   const radius = clampRadius(radiusOverride ?? configuredRadius);
-  const center: Vector3 = centerOverride ?? {
-    x: originPlayer.location.x,
-    y: originPlayer.location.y,
-    z: originPlayer.location.z,
-  };
-  const dimensionId = dimensionIdOverride ?? originPlayer.dimension.id;
+  const center: Vector3 = centerOverride ?? baseCenter(registeredBase);
+  const dimensionId = dimensionIdOverride ?? registeredBase.dimensionId;
   const routeHalf = radius;
   const transportY = center.y + DROP_HEIGHT;
   const finalAngle = Math.random() * Math.PI * 2;
@@ -309,6 +384,7 @@ function startMatch(
       landed: false,
       eliminated: false,
       slot: index,
+      kills: 0,
       previousGameMode,
     };
     removeSlowFalling(player);
@@ -331,6 +407,7 @@ function startMatch(
     transportStartTick: system.currentTick,
     transportDuration: TRANSPORT_TICKS,
     battleStartTick: 0,
+    endCountdownStartTick: 0,
     participants,
   };
   activeMatch = match;
@@ -346,18 +423,24 @@ function startMatch(
 function restoreParticipantGameMode(match: MatchState, player: Player): void {
   const part = match.participants[player.id];
   if (!part) return;
-  let wasSpectator = false;
-  try {
-    wasSpectator = player.getGameMode() === GameMode.Spectator;
-  } catch {
-    // ignore
-  }
   try {
     player.setGameMode(part.previousGameMode);
   } catch {
     // ignore
   }
-  if (wasSpectator) {
+}
+
+function teleportPlayerToSpawnPoint(
+  player: Player,
+  index: number,
+  match?: MatchState
+): void {
+  const spawn = registeredSpawn;
+  if (spawn) {
+    teleportPlayer(player, spawn.dimensionId, spawnLocationForIndex(spawn, index));
+    return;
+  }
+  if (match) {
     teleportPlayer(player, match.dimensionId, {
       x: match.center.x,
       y: match.center.y,
@@ -370,20 +453,25 @@ function stopMatch(): void {
   const match = activeMatch;
   if (!match || match.phase === "ended") return;
   activeMatch = null;
+  let index = 0;
   for (const player of world.getPlayers()) {
     removeSlowFalling(player);
     restoreParticipantGameMode(match, player);
+    if (match.participants[player.id]) {
+      teleportPlayerToSpawnPoint(player, index, match);
+      index += 1;
+    }
     tell(player, text(langOf(player), "stopped"));
   }
 }
 
 function finishMatch(winnerName?: string): void {
   const match = activeMatch;
-  if (!match) return;
-  match.phase = "ended";
+  if (!match || match.phase === "ending" || match.phase === "ended") return;
+  match.phase = "ending";
+  match.winnerName = winnerName;
+  match.endCountdownStartTick = system.currentTick;
   for (const player of world.getPlayers()) {
-    removeSlowFalling(player);
-    restoreParticipantGameMode(match, player);
     const lang = langOf(player);
     const message = winnerName
       ? text(lang, "winner", { name: winnerName })
@@ -391,6 +479,39 @@ function finishMatch(winnerName?: string): void {
     tell(player, message);
     showTitle(player, `§6${message}§r`);
     playSound(player, "random.levelup", 0.9, 1.1);
+  }
+}
+
+function finalizeMatchEnd(match: MatchState): void {
+  if (activeMatch !== match) return;
+  activeMatch = null;
+  let index = 0;
+  for (const player of world.getPlayers()) {
+    removeSlowFalling(player);
+    if (match.participants[player.id]) {
+      restoreParticipantGameMode(match, player);
+      teleportPlayerToSpawnPoint(player, index, match);
+      index += 1;
+    }
+    tell(player, text(langOf(player), "returnedToSpawn"));
+  }
+}
+
+function handleEndingPhase(match: MatchState): void {
+  const now = system.currentTick;
+  const elapsed = now - match.endCountdownStartTick;
+  const remainingTicks = Math.max(0, END_COUNTDOWN_TICKS - elapsed);
+  const seconds = Math.max(0, Math.ceil(remainingTicks / 20));
+  if (now % 20 === 0 || remainingTicks === 0) {
+    for (const player of world.getPlayers()) {
+      actionBar(
+        player,
+        text(langOf(player), "endCountdown", { seconds: String(seconds) })
+      );
+    }
+  }
+  if (elapsed >= END_COUNTDOWN_TICKS) {
+    finalizeMatchEnd(match);
   }
 }
 
@@ -604,7 +725,7 @@ function handleBattlePhase(match: MatchState): void {
           player,
           text(lang, "bracketHud", {
             remaining: String(remaining),
-            radius: String(Math.max(0, Math.round(zone.radius))),
+            kills: String(part.kills ?? 0),
             zone: zoneLabel,
           })
         );
@@ -613,15 +734,35 @@ function handleBattlePhase(match: MatchState): void {
   }
 }
 
-function handleElimination(playerId: string, name: string): void {
+function handleElimination(
+  playerId: string,
+  name: string,
+  killer?: Player
+): void {
   const match = activeMatch;
-  if (!match || match.phase === "ended") return;
+  if (!match || match.phase === "ending" || match.phase === "ended") return;
   const part = match.participants[playerId];
   if (!part || part.eliminated) return;
   part.eliminated = true;
   part.inTransport = false;
+  let killerName: string | undefined;
+  if (killer && killer.id !== playerId) {
+    const killerPart = match.participants[killer.id];
+    if (killerPart && !killerPart.eliminated) {
+      killerPart.kills += 1;
+      killerName = killerPart.name;
+    }
+  }
   const remaining = aliveCount(match);
-  broadcast(match, "eliminated", { name, remaining: String(remaining) });
+  if (killerName) {
+    broadcast(match, "eliminatedBy", {
+      killer: killerName,
+      name,
+      remaining: String(remaining),
+    });
+  } else {
+    broadcast(match, "eliminated", { name, remaining: String(remaining) });
+  }
   if (remaining <= 1) {
     let winnerName: string | undefined;
     if (remaining === 1) {
@@ -642,6 +783,7 @@ world.afterEvents.worldLoad.subscribe(() => {
     // ignore
   }
   loadBase();
+  loadSpawn();
   console.log("[battle-royale] loaded");
 });
 
@@ -649,66 +791,122 @@ world.afterEvents.entityDie.subscribe((event) => {
   const dead = event.deadEntity;
   if (!(dead instanceof Player)) return;
   const match = activeMatch;
-  if (!match || match.phase === "ended") return;
+  if (!match || match.phase === "ending" || match.phase === "ended") return;
+  const damageSource = event.damageSource;
+  const killer =
+    damageSource.damagingEntity instanceof Player &&
+    damageSource.damagingEntity.id !== dead.id
+      ? damageSource.damagingEntity
+      : undefined;
   system.run(() => {
     removeSlowFalling(dead);
-    handleElimination(dead.id, dead.name);
+    handleElimination(dead.id, dead.name, killer);
   });
 });
 
 world.afterEvents.playerLeave.subscribe((event) => {
   const match = activeMatch;
-  if (!match || match.phase === "ended") return;
+  if (!match || match.phase === "ending" || match.phase === "ended") return;
   const part = match.participants[event.playerId];
   if (!part || part.eliminated) return;
   handleElimination(event.playerId, event.playerName);
 });
 
 world.afterEvents.playerSpawn.subscribe((event) => {
-  if (event.initialSpawn) return;
-  const match = activeMatch;
-  if (!match || match.phase === "ended") return;
-  const part = match.participants[event.player.id];
-  if (!part || !part.eliminated) return;
   const player = event.player;
-  system.run(() => enterSpectator(player, match));
+  const match = activeMatch;
+  if (event.initialSpawn) {
+    if (
+      match &&
+      match.phase !== "ended" &&
+      match.participants[player.id]?.eliminated
+    ) {
+      system.run(() => enterSpectator(player, match));
+      return;
+    }
+    if (registeredSpawn) {
+      system.run(() => teleportPlayerToSpawnPoint(player, 0));
+    }
+    return;
+  }
+  if (!match || match.phase === "ended") {
+    if (registeredSpawn) {
+      system.run(() => teleportPlayerToSpawnPoint(player, 0));
+    }
+    return;
+  }
+  const part = match.participants[player.id];
+  if (part && part.eliminated) {
+    system.run(() => enterSpectator(player, match));
+    return;
+  }
+  if (registeredSpawn) {
+    system.run(() => teleportPlayerToSpawnPoint(player, 0));
+  }
 });
 
 system.beforeEvents.startup.subscribe((event) => {
   event.blockComponentRegistry.registerCustomComponent("battle_royale:interactive", {
     beforeOnPlayerPlace: (placeEvent) => {
-      if (!registeredBase) return;
-      placeEvent.cancel = true;
-      const player = placeEvent.player;
-      if (player) {
-        tell(player, text(langOf(player), "baseLimit"));
+      const typeId = placeEvent.permutationToPlace.type.id;
+      if (typeId === BASE_BLOCK_ID && registeredBase) {
+        placeEvent.cancel = true;
+        const player = placeEvent.player;
+        if (player) tell(player, text(langOf(player), "baseLimit"));
+        return;
+      }
+      if (typeId === SPAWN_BLOCK_ID && registeredSpawn) {
+        placeEvent.cancel = true;
+        const player = placeEvent.player;
+        if (player) tell(player, text(langOf(player), "spawnLimit"));
       }
     },
     onPlace: (placeEvent) => {
       const block = placeEvent.block;
-      registeredBase = {
+      const reg: BaseRegistration = {
         x: block.location.x,
         y: block.location.y,
         z: block.location.z,
         dimensionId: block.dimension.id,
       };
-      persistBase();
+      if (block.typeId === BASE_BLOCK_ID) {
+        registeredBase = reg;
+        persistBase();
+      } else if (block.typeId === SPAWN_BLOCK_ID) {
+        registeredSpawn = reg;
+        persistSpawn();
+      }
     },
     onPlayerBreak: (breakEvent) => {
       const block = breakEvent.block;
-      const base = registeredBase;
-      if (
-        base &&
-        base.x === block.location.x &&
-        base.y === block.location.y &&
-        base.z === block.location.z &&
-        base.dimensionId === block.dimension.id
-      ) {
-        registeredBase = null;
-        persistBase();
-        const player = breakEvent.player;
-        if (player) {
-          tell(player, text(langOf(player), "baseRemoved"));
+      const typeId = breakEvent.brokenBlockPermutation.type.id;
+      if (typeId === BASE_BLOCK_ID) {
+        const base = registeredBase;
+        if (
+          base &&
+          base.x === block.location.x &&
+          base.y === block.location.y &&
+          base.z === block.location.z &&
+          base.dimensionId === block.dimension.id
+        ) {
+          registeredBase = null;
+          persistBase();
+          const player = breakEvent.player;
+          if (player) tell(player, text(langOf(player), "baseRemoved"));
+        }
+      } else if (typeId === SPAWN_BLOCK_ID) {
+        const spawn = registeredSpawn;
+        if (
+          spawn &&
+          spawn.x === block.location.x &&
+          spawn.y === block.location.y &&
+          spawn.z === block.location.z &&
+          spawn.dimensionId === block.dimension.id
+        ) {
+          registeredSpawn = null;
+          persistSpawn();
+          const player = breakEvent.player;
+          if (player) tell(player, text(langOf(player), "spawnRemoved"));
         }
       }
     },
@@ -716,28 +914,37 @@ system.beforeEvents.startup.subscribe((event) => {
       const player = interactEvent.player;
       if (!player) return;
       const block = interactEvent.block;
-      if (block.typeId !== BASE_BLOCK_ID) return;
-      const base: BaseRegistration = {
+      const typeId = block.typeId;
+      if (typeId !== BASE_BLOCK_ID && typeId !== SPAWN_BLOCK_ID) return;
+      const reg: BaseRegistration = {
         x: block.location.x,
         y: block.location.y,
         z: block.location.z,
         dimensionId: block.dimension.id,
       };
-      registeredBase = base;
-      persistBase();
-      const center = baseCenter(base);
-      const dimId = base.dimensionId;
+      if (typeId === BASE_BLOCK_ID) {
+        registeredBase = reg;
+        persistBase();
+      } else {
+        registeredSpawn = reg;
+        persistSpawn();
+      }
       system.run(() => {
         const lang = langOf(player);
+        if (!registeredBase || !registeredSpawn) {
+          tell(player, text(lang, "needBothBlocks"));
+          return;
+        }
         if (activeMatch && activeMatch.phase !== "ended") {
           tell(player, text(lang, "alreadyRunning"));
           return;
         }
-        tell(
+        startMatch(
           player,
-          text(lang, "baseRegistered", { radius: String(configuredRadius) })
+          configuredRadius,
+          baseCenter(registeredBase),
+          registeredBase.dimensionId
         );
-        startMatch(player, configuredRadius, center, dimId);
       });
     },
   });
@@ -761,18 +968,7 @@ system.beforeEvents.startup.subscribe((event) => {
         typeof radiusArg === "number" && Number.isFinite(radiusArg)
           ? radiusArg
           : undefined;
-      system.run(() => {
-        if (registeredBase) {
-          startMatch(
-            player,
-            radius,
-            baseCenter(registeredBase),
-            registeredBase.dimensionId
-          );
-        } else {
-          startMatch(player, radius);
-        }
-      });
+      system.run(() => startMatch(player, radius));
       return { status: CustomCommandStatus.Success };
     }
   );
@@ -884,6 +1080,9 @@ system.runInterval(() => {
   }
   if (match.phase === "battle") {
     handleBattlePhase(match);
+  }
+  if (match.phase === "ending") {
+    handleEndingPhase(match);
   }
   updateParachutes(match);
 }, 1);

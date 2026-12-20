@@ -6,6 +6,9 @@
   "texture_data": {
     "battle_royale_base_block": {
       "textures": "textures/blocks/battle_royale_base_block"
+    },
+    "battle_royale_spawn_block": {
+      "textures": "textures/blocks/battle_royale_spawn_block"
     }
   }
 }

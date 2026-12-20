@@ -1,6 +1,7 @@
 export type Lang = "ja" | "en";
 
 export const BASE_BLOCK_ID = "battle_royale:base_block";
+export const SPAWN_BLOCK_ID = "battle_royale:spawn_block";
 
 export const DEFAULT_ZONE_RADIUS = 40;
 export const MIN_ZONE_RADIUS = 8;
@@ -9,6 +10,7 @@ export const DROP_HEIGHT = 32;
 export const TRANSPORT_TICKS = 360;
 export const ZONE_DAMAGE = 2;
 export const ZONE_DAMAGE_INTERVAL_TICKS = 20;
+export const END_COUNTDOWN_TICKS = 100;
 
 export interface ZoneStage {
   holdTicks: number;
@@ -117,6 +119,10 @@ export const TEXT: Record<string, Record<Lang, string>> = {
     ja: "{name} が脱落！ 残り {remaining}人",
     en: "{name} was eliminated! {remaining} remaining",
   },
+  eliminatedBy: {
+    ja: "{killer} が {name} をキル！ 残り {remaining}人",
+    en: "{killer} eliminated {name}! {remaining} remaining",
+  },
   winner: {
     ja: "{name} の勝利！",
     en: "{name} wins!",
@@ -134,8 +140,8 @@ export const TEXT: Record<string, Record<Lang, string>> = {
     en: "§cOutside the safe zone! Taking damage§r",
   },
   bracketHud: {
-    ja: "§6BR§r | 残り {remaining}人 | 半径 {radius}m | {zone}",
-    en: "§6BR§r | {remaining} left | Radius {radius}m | {zone}",
+    ja: "§6BR§r | 残り {remaining}人 | キル {kills} | {zone}",
+    en: "§6BR§r | {remaining} left | Kills {kills} | {zone}",
   },
   zoneNext: {
     ja: "縮小まで {seconds}秒",
@@ -168,6 +174,34 @@ export const TEXT: Record<string, Record<Lang, string>> = {
   spectating: {
     ja: "脱落しました。スペクター視点で観戦できます",
     en: "You were eliminated. You are now spectating",
+  },
+  spawnRegistered: {
+    ja: "スポーンブロックを設定しました",
+    en: "Spawn block registered",
+  },
+  spawnLimit: {
+    ja: "スポーンブロックはワールドに1つだけです。既存のスポーンブロックを壊してから置いてください",
+    en: "Only one Spawn Block is allowed per world. Break the existing one first",
+  },
+  spawnRemoved: {
+    ja: "スポーンブロックの登録を解除しました",
+    en: "Spawn block registration cleared",
+  },
+  needBothBlocks: {
+    ja: "ベースブロックとスポーンブロックの両方を設置してください",
+    en: "Place both a Base Block and a Spawn Block",
+  },
+  spawnStartHint: {
+    ja: "ベースブロックまたはスポーンブロックをタップするとゲームを開始できます",
+    en: "Tap the Base Block or Spawn Block to start the game",
+  },
+  endCountdown: {
+    ja: "§7スポーン地点へ戻ります… §e{seconds}§7秒§r",
+    en: "§7Returning to spawn... §e{seconds}s§r",
+  },
+  returnedToSpawn: {
+    ja: "スポーン地点へ戻りました",
+    en: "Returned to the spawn point",
   },
 };
 

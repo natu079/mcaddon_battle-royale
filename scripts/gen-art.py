@@ -43,6 +43,16 @@ td.line([(2, 8), (13, 8)], fill="#e0f7ff")
 td.point((8, 8), fill="#ffffff")
 tex.save(TEX / "battle_royale_base_block.png")
 
+spawn_tex = Image.new("RGBA", (16, 16), "#0d2b1f")
+sd = ImageDraw.Draw(spawn_tex)
+sd.rectangle([0, 0, 15, 15], outline="#04150d")
+sd.rectangle([1, 1, 14, 14], outline="#66ff9e")
+sd.rectangle([3, 3, 12, 12], outline="#b9ffd4")
+sd.polygon([(8, 2), (12, 8), (4, 8)], fill="#ffd54f", outline="#fff3c4")
+sd.rectangle([6, 8, 10, 12], fill="#fff8e1")
+sd.line([(2, 13), (13, 13)], fill="#66ff9e")
+spawn_tex.save(TEX / "battle_royale_spawn_block.png")
+
 icon = ART / "pack_icon_512.png"
 img.save(icon)
 for kind in ("BP", "RP"):
