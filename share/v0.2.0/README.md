@@ -13,7 +13,8 @@ Minecraft のアドオン共有サイトにアップロードするための一�
 - `mcpedl_thumbnail_720x340.png` — MCPEDL 同期用サムネイル（画像タイトルを `MCPEDL` にする）
 - `description-ja.txt` / `description-en.txt` — 説明文
 - `submission.md` — 各サイトの投稿手順とコピペ用テキスト
-- `screenshots/` — 掲載用の機能紹介画像4枚
+- `screenshots/` — 英語圏向けの機能紹介画像4枚（CurseForge / MCPEDL / GitHub 用）
+- `screenshots-ja/` — 日本語向けの機能紹介画像4枚＋サムネイル（クラフターズコロニー / AORIN 用）
 
 ## バージョン
 
