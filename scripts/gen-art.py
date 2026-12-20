@@ -30,6 +30,19 @@ d.line([(256, 374), (270, 408)], fill="#f5fbff", width=8)
 for angle_box in [(72, 238, 108, 274), (404, 238, 440, 274)]:
     d.rectangle(angle_box, fill="#ff8a65")
 
+TEX = ROOT / "packs" / "RP" / "textures" / "blocks"
+TEX.mkdir(parents=True, exist_ok=True)
+tex = Image.new("RGBA", (16, 16), "#10233f")
+td = ImageDraw.Draw(tex)
+td.rectangle([0, 0, 15, 15], outline="#061323")
+td.rectangle([1, 1, 14, 14], outline="#4dd0e1")
+td.ellipse([2, 2, 13, 13], outline="#8eeaff")
+td.ellipse([5, 5, 10, 10], fill="#ffd54f", outline="#fff3c4")
+td.line([(8, 2), (8, 13)], fill="#e0f7ff")
+td.line([(2, 8), (13, 8)], fill="#e0f7ff")
+td.point((8, 8), fill="#ffffff")
+tex.save(TEX / "battle_royale_base_block.png")
+
 icon = ART / "pack_icon_512.png"
 img.save(icon)
 for kind in ("BP", "RP"):

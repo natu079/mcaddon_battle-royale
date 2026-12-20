@@ -1,5 +1,7 @@
 export type Lang = "ja" | "en";
 
+export const BASE_BLOCK_ID = "battle_royale:base_block";
+
 export const DEFAULT_ZONE_RADIUS = 40;
 export const MIN_ZONE_RADIUS = 8;
 export const MAX_ZONE_RADIUS = 200;
@@ -135,6 +137,14 @@ export const TEXT: Record<string, Record<Lang, string>> = {
   zoneFinal: {
     ja: "最終エリア",
     en: "final zone",
+  },
+  radiusSet: {
+    ja: "安全地帯の半径を {radius} に設定しました",
+    en: "Safe zone radius set to {radius}",
+  },
+  baseRegistered: {
+    ja: "ベースブロックを中心に設定しました（半径 {radius}）",
+    en: "Base block registered as center (radius {radius})",
   },
 };
 

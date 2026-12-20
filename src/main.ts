@@ -9,6 +9,7 @@ import {
 } from "@minecraft/server";
 import type { TeleportOptions, Vector3 } from "@minecraft/server";
 import {
+  BASE_BLOCK_ID,
   DEFAULT_ZONE_RADIUS,
   DROP_HEIGHT,
   MAX_ZONE_RADIUS,
@@ -22,6 +23,7 @@ import {
 } from "./logic";
 
 const PREFIX = "§b[Battle Royale]§r";
+const PROP_RADIUS = "battle_royale:radius";
 
 type Phase = "transport" | "battle" | "ended";
 
@@ -48,6 +50,13 @@ interface MatchState {
 }
 
 let activeMatch: MatchState | null = null;
+let configuredRadius = DEFAULT_ZONE_RADIUS;
+let registeredBase: {
+  x: number;
+  y: number;
+  z: number;
+  dimensionId: string;
+} | null = null;
 
 const TRANSPORT_FORMATION: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, 0],
@@ -182,7 +191,12 @@ function clampRadius(value: number | undefined): number {
   return Math.min(MAX_ZONE_RADIUS, Math.max(MIN_ZONE_RADIUS, Math.round(value)));
 }
 
-function startMatch(originPlayer: Player, radiusOverride?: number): void {
+function startMatch(
+  originPlayer: Player,
+  radiusOverride?: number,
+  centerOverride?: Vector3,
+  dimensionIdOverride?: string
+): void {
   const lang = langOf(originPlayer);
   if (activeMatch && activeMatch.phase !== "ended") {
     tell(originPlayer, text(lang, "alreadyRunning"));
@@ -194,13 +208,13 @@ function startMatch(originPlayer: Player, radiusOverride?: number): void {
     return;
   }
 
-  const radius = clampRadius(radiusOverride);
-  const center: Vector3 = {
+  const radius = clampRadius(radiusOverride ?? configuredRadius);
+  const center: Vector3 = centerOverride ?? {
     x: originPlayer.location.x,
     y: originPlayer.location.y,
     z: originPlayer.location.z,
   };
-  const dimensionId = originPlayer.dimension.id;
+  const dimensionId = dimensionIdOverride ?? originPlayer.dimension.id;
   const routeHalf = radius * 0.8;
   const transportY = center.y + DROP_HEIGHT;
   const transportStart: Vector3 = {
@@ -504,6 +518,14 @@ function handleElimination(playerId: string, name: string): void {
 }
 
 world.afterEvents.worldLoad.subscribe(() => {
+  try {
+    const stored = world.getDynamicProperty(PROP_RADIUS);
+    if (typeof stored === "number" && Number.isFinite(stored)) {
+      configuredRadius = clampRadius(stored);
+    }
+  } catch {
+    // ignore
+  }
   console.log("[battle-royale] loaded");
 });
 
@@ -527,6 +549,34 @@ world.afterEvents.playerLeave.subscribe((event) => {
 });
 
 system.beforeEvents.startup.subscribe((event) => {
+  event.blockComponentRegistry.registerCustomComponent("battle_royale:interactive", {
+    onPlayerInteract: (interactEvent) => {
+      const player = interactEvent.player;
+      if (!player) return;
+      const block = interactEvent.block;
+      if (block.typeId !== BASE_BLOCK_ID) return;
+      const center: Vector3 = {
+        x: block.location.x + 0.5,
+        y: block.location.y + 1,
+        z: block.location.z + 0.5,
+      };
+      const dimId = block.dimension.id;
+      registeredBase = { x: center.x, y: center.y, z: center.z, dimensionId: dimId };
+      system.run(() => {
+        const lang = langOf(player);
+        if (activeMatch && activeMatch.phase !== "ended") {
+          tell(player, text(lang, "alreadyRunning"));
+          return;
+        }
+        tell(
+          player,
+          text(lang, "baseRegistered", { radius: String(configuredRadius) })
+        );
+        startMatch(player, configuredRadius, center, dimId);
+      });
+    },
+  });
+
   event.customCommandRegistry.registerCommand(
     {
       name: "battle_royale:start",
@@ -546,7 +596,57 @@ system.beforeEvents.startup.subscribe((event) => {
         typeof radiusArg === "number" && Number.isFinite(radiusArg)
           ? radiusArg
           : undefined;
-      system.run(() => startMatch(player, radius));
+      system.run(() => {
+        if (registeredBase) {
+          startMatch(
+            player,
+            radius,
+            {
+              x: registeredBase.x,
+              y: registeredBase.y,
+              z: registeredBase.z,
+            },
+            registeredBase.dimensionId
+          );
+        } else {
+          startMatch(player, radius);
+        }
+      });
+      return { status: CustomCommandStatus.Success };
+    }
+  );
+
+  event.customCommandRegistry.registerCommand(
+    {
+      name: "battle_royale:radius",
+      description: "ベースブロックから開始するときの安全地帯半径を設定します",
+      permissionLevel: CommandPermissionLevel.Any,
+      cheatsRequired: false,
+      mandatoryParameters: [
+        { name: "radius", type: CustomCommandParamType.Float },
+      ],
+    },
+    (origin, radiusArg) => {
+      if (typeof radiusArg !== "number" || !Number.isFinite(radiusArg)) {
+        return {
+          status: CustomCommandStatus.Failure,
+          message: "Invalid radius",
+        };
+      }
+      const player = origin.sourceEntity;
+      const lang = player instanceof Player ? langOf(player) : "en";
+      const radius = clampRadius(radiusArg);
+      system.run(() => {
+        configuredRadius = radius;
+        try {
+          world.setDynamicProperty(PROP_RADIUS, radius);
+        } catch {
+          // ignore
+        }
+        if (player instanceof Player) {
+          tell(player, text(lang, "radiusSet", { radius: String(radius) }));
+        }
+      });
       return { status: CustomCommandStatus.Success };
     }
   );
