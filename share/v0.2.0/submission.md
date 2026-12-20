@@ -2,13 +2,16 @@
 
 ## 公開状況
 
-- GitHub Releases: **未公開** — https://github.com/natu079/mcaddon_battle-royale/releases/tag/v0.2.0
-- GitHub リポジトリ: **未公開** — https://github.com/natu079/mcaddon_battle-royale
-- CurseForge: **未公開** — 管理画面 https://authors.curseforge.com/#/projects
-  - 予定 URL: https://www.curseforge.com/minecraft-bedrock/addons/battle-royale
+- GitHub Releases: **公開済み（Pre-release）** — https://github.com/natu079/mcaddon_battle-royale/releases/tag/v0.2.0
+- GitHub リポジトリ: **公開** — https://github.com/natu079/mcaddon_battle-royale
+- CurseForge: **審査中** — 管理画面 https://authors.curseforge.com/#/projects/1888521
+  - 公開 URL（承認後）: https://www.curseforge.com/minecraft-bedrock/addons/battle-royale
+  - ファイル: `Battle Royale Creation Kit v0.2.0 (Prototype)`（Beta / 26.70 / Processing）
+  - ライセンス: MIT / Allow distribution to 3rd party
+  - 画像は新ロゴ・新ギャラリーに差し替え済み
 - MCPEDL: CurseForge 承認後に同期予定 — https://mcpedl.com/battle-royale/
-- クラフターズコロニー: **未公開**
-- AORIN: **未公開**
+- クラフターズコロニー: **公開済み** — https://minecraft-mcworld.com/283628/ （新ロゴ・新ファイル v0.2.0 に更新済み）
+- AORIN: **公開済み** — https://aorin.net/v/v0-Battle-Royale-80Yf/ （新ロゴ・新ファイル v0.2.0）
 
 ## 用意するファイル
 
