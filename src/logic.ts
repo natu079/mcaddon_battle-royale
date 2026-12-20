@@ -191,10 +191,6 @@ export const TEXT: Record<string, Record<Lang, string>> = {
     ja: "ベースブロックとスポーンブロックの両方を設置してください",
     en: "Place both a Base Block and a Spawn Block",
   },
-  spawnStartHint: {
-    ja: "ベースブロックまたはスポーンブロックをタップするとゲームを開始できます",
-    en: "Tap the Base Block or Spawn Block to start the game",
-  },
   endCountdown: {
     ja: "§7スポーン地点へ戻ります… §e{seconds}§7秒§r",
     en: "§7Returning to spawn... §e{seconds}s§r",

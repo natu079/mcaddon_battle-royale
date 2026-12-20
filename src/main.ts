@@ -326,12 +326,7 @@ function clampRadius(value: number | undefined): number {
   return Math.min(MAX_ZONE_RADIUS, Math.max(MIN_ZONE_RADIUS, Math.round(value)));
 }
 
-function startMatch(
-  originPlayer: Player,
-  radiusOverride?: number,
-  centerOverride?: Vector3,
-  dimensionIdOverride?: string
-): void {
+function startMatch(originPlayer: Player, radiusOverride?: number): void {
   const lang = langOf(originPlayer);
   if (activeMatch && activeMatch.phase !== "ended") {
     tell(originPlayer, text(lang, "alreadyRunning"));
@@ -348,8 +343,8 @@ function startMatch(
   }
 
   const radius = clampRadius(radiusOverride ?? configuredRadius);
-  const center: Vector3 = centerOverride ?? baseCenter(registeredBase);
-  const dimensionId = dimensionIdOverride ?? registeredBase.dimensionId;
+  const center: Vector3 = baseCenter(registeredBase);
+  const dimensionId = registeredBase.dimensionId;
   const routeHalf = radius;
   const transportY = center.y + DROP_HEIGHT;
   const finalAngle = Math.random() * Math.PI * 2;
@@ -909,43 +904,6 @@ system.beforeEvents.startup.subscribe((event) => {
           if (player) tell(player, text(langOf(player), "spawnRemoved"));
         }
       }
-    },
-    onPlayerInteract: (interactEvent) => {
-      const player = interactEvent.player;
-      if (!player) return;
-      const block = interactEvent.block;
-      const typeId = block.typeId;
-      if (typeId !== BASE_BLOCK_ID && typeId !== SPAWN_BLOCK_ID) return;
-      const reg: BaseRegistration = {
-        x: block.location.x,
-        y: block.location.y,
-        z: block.location.z,
-        dimensionId: block.dimension.id,
-      };
-      if (typeId === BASE_BLOCK_ID) {
-        registeredBase = reg;
-        persistBase();
-      } else {
-        registeredSpawn = reg;
-        persistSpawn();
-      }
-      system.run(() => {
-        const lang = langOf(player);
-        if (!registeredBase || !registeredSpawn) {
-          tell(player, text(lang, "needBothBlocks"));
-          return;
-        }
-        if (activeMatch && activeMatch.phase !== "ended") {
-          tell(player, text(lang, "alreadyRunning"));
-          return;
-        }
-        startMatch(
-          player,
-          configuredRadius,
-          baseCenter(registeredBase),
-          registeredBase.dimensionId
-        );
-      });
     },
   });
 
