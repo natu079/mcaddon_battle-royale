@@ -10,41 +10,64 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 CLEAR = (0, 0, 0, 0)
 
 
-def make_icon() -> Image.Image:
-    img = Image.new("RGBA", (512, 512), "#0d1b33")
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([16, 16, 495, 495], radius=44, fill="#13284a", outline="#4dd0e1", width=7)
+PIXEL_FONT = {
+    "P": ["##.", "#.#", "##.", "#..", "#.."],
+    "R": ["##.", "#.#", "##.", "#.#", "#.#"],
+    "O": ["###", "#.#", "#.#", "#.#", "###"],
+    "T": ["###", ".#.", ".#.", ".#.", ".#."],
+    "Y": ["#.#", "#.#", ".#.", ".#.", ".#."],
+    "E": ["###", "#..", "##.", "#..", "###"],
+}
 
-    # Sky circle / safe zone ring
-    d.ellipse([104, 104, 408, 408], fill="#0b3b66", outline="#e0f7ff", width=16)
-    d.ellipse([140, 140, 372, 372], outline="#4dd0e1", width=5)
+
+def draw_pixel_text(image: Image.Image, text: str, x: int, y: int, color) -> None:
+    d = ImageDraw.Draw(image)
+    cursor = x
+    for ch in text:
+        glyph = PIXEL_FONT.get(ch)
+        if glyph is None:
+            cursor += 4
+            continue
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit == "#":
+                    d.point((cursor + gx, y + gy), fill=color)
+        cursor += 4
+
+
+def make_icon() -> Image.Image:
+    # True 64x64 pixel-art canvas, scaled up with nearest-neighbor
+    img = Image.new("RGBA", (64, 64), "#0d1b33")
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([1, 1, 62, 62], radius=6, fill="#13284a", outline="#4dd0e1", width=2)
+
+    # Safe-zone ring
+    d.ellipse([8, 12, 56, 60], fill="#e0f7ff")
+    d.ellipse([11, 15, 53, 57], fill="#0b3b66")
+    d.ellipse([16, 20, 48, 52], outline="#4dd0e1", width=1)
+
+    # Shrink arrows
+    d.rectangle([5, 34, 8, 37], fill="#ff8a65")
+    d.rectangle([56, 34, 59, 37], fill="#ff8a65")
 
     # Parachute canopy
-    d.pieslice([176, 134, 336, 294], 180, 360, fill="#ffd54f", outline="#fff3c4", width=4)
-    d.line([(176, 214), (256, 244), (336, 214)], fill="#ffb300", width=4)
-    for x in (192, 224, 256, 288, 320):
-        d.line([(x, 214), (256, 300)], fill="#fff8e1", width=2)
+    d.pieslice([21, 16, 43, 38], 180, 360, fill="#ffd54f", outline="#fff3c4", width=1)
+    d.line([(22, 27), (32, 31), (42, 27)], fill="#ffb300", width=1)
+    for x in (25, 28, 31, 34, 37, 40):
+        d.line([(x, 27), (32, 35)], fill="#fff8e1", width=1)
 
-    # Player silhouette under parachute
-    d.ellipse([242, 296, 270, 324], fill="#f5fbff")
-    d.rounded_rectangle([238, 324, 274, 374], radius=8, fill="#4dd0e1")
-    d.line([(256, 374), (242, 408)], fill="#f5fbff", width=8)
-    d.line([(256, 374), (270, 408)], fill="#f5fbff", width=8)
+    # Player silhouette
+    d.rectangle([29, 36, 35, 42], fill="#f5fbff")
+    d.rectangle([28, 42, 36, 51], fill="#4dd0e1")
+    d.line([(32, 51), (28, 58)], fill="#f5fbff", width=2)
+    d.line([(32, 51), (36, 58)], fill="#f5fbff", width=2)
 
-    # Small shrink arrows around safe zone
-    for angle_box in [(72, 238, 108, 274), (404, 238, 440, 274)]:
-        d.rectangle(angle_box, fill="#ff8a65")
-
-    # Prototype badge
-    d.rounded_rectangle([42, 414, 470, 478], radius=18, fill="#1d1404", outline="#ffb300", width=5)
-    label = "PROTOTYPE v0.2.0"
-    font = ImageFont.truetype(FONT, 34)
-    box = d.textbbox((0, 0), label, font=font)
-    tw = box[2] - box[0]
-    th = box[3] - box[1]
-    d.text(((512 - tw) / 2 - box[0], 446 - th / 2 - box[1]), label, font=font, fill="#ffd54f")
+    # Top-right prototype ribbon
+    d.polygon([(17, 2), (62, 2), (62, 12), (17, 12), (22, 7)], fill="#ffb300", outline="#1d1404")
+    d.line([(22, 3), (61, 3)], fill="#ffd54f")
+    d.line([(22, 11), (61, 11)], fill="#c77800")
+    draw_pixel_text(img, "PROTOTYPE", 24, 5, "#1d1404")
     return img
-
 
 def pixel_text(text: str, size: int, scale: int, color, shadow=(20, 26, 34, 255)):
     font = ImageFont.truetype(FONT, size)
