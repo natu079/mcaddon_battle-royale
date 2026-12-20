@@ -1,8 +1,8 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Battle Royale RP",
-    "description": "Battle Royale RP — transport, parachute, and shrinking zone",
+    "name": "Battle Royale RP (Prototype)",
+    "description": "Prototype v0.2.0 — Battle Royale creation support add-on resources",
     "uuid": "0409a8f2-7a16-4651-8e0e-9536ad12a1ae",
     "version": [
       0,

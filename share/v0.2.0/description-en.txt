@@ -1,0 +1,72 @@
+[PROTOTYPE v0.2.0] Battle Royale Creation Kit
+
+A creation-support add-on that lets you add a complete Battle Royale flow to your own maps. Place a Base Block and Spawn Block, then start a match by command. Transport drop, parachute descent, shrinking safe zone, spectator mode, and winner sequence are handled automatically.
+
+This is a prototype release (v0.2.0). Features and balance may change in future updates. Feedback is welcome.
+
+WHAT IT PROVIDES FOR MAP CREATORS
+- Battle Royale Base Block: registers the arena center (one per world)
+- Battle Royale Spawn Block: registers the lobby/respawn point (one per world)
+- Both blocks are required to start a match
+- Tune radius (8-200), hold time per stage (0-3600s), and shrink duration (1-3600s) by command
+- Transport route is generated from the initial circle around the Base Block
+- Final safe-zone center is randomized each match
+
+MATCH FLOW
+1. All players board the transport and travel in formation along the initial circle diameter
+2. Sneak during transport to jump out and parachute down with Slow Falling
+3. Players still aboard drop automatically at the end of the route
+4. After landing, fight to be the last player inside the shrinking safe zone
+5. Safe zone shrinks through 100% -> 50% -> 25% -> 10% -> 5% -> 1 block
+6. Players outside the zone take damage every second
+7. Eliminations and kills are announced in the kill feed
+8. Eliminated players respawn as spectators
+9. Last player standing wins; after a 5-second countdown everyone returns near the Spawn Block
+
+HUD AND VISUALS
+- Action bar HUD: remaining players / your kills / time until the next shrink
+- Zone boundary: colored particle pillars (cyan while waiting, pink while shrinking)
+- Automatically switches between Japanese and English based on client language
+
+COMMANDS
+/battle_royale:start [radius] [roundSeconds] [shrinkSeconds]
+  Example: /battle_royale:start 40 30 20
+  radius: 8-200 (default 40)
+  roundSeconds: hold time at each stage, 0-3600s (default 30)
+  shrinkSeconds: duration of each shrink transition, 1-3600s (default 20)
+/battle_royale:radius <radius>
+  Sets the default radius for starting from the Base Block (saved in world)
+/battle_royale:gamemode <creative|survival|adventure|spectator>
+  Changes your own game mode for building and testing
+/battle_royale:stop
+  Stops the current match
+/battle_royale:status
+  Shows match status
+
+RECIPES
+Battle Royale Base Block (x1):
+Iron Ingot / Redstone Dust / Iron Ingot
+Redstone Dust / Compass / Redstone Dust
+Iron Ingot / Redstone Dust / Iron Ingot
+(4 Iron Ingots, 4 Redstone Dust, 1 Compass)
+
+Battle Royale Spawn Block (x1):
+Gold Ingot / Emerald / Gold Ingot
+Emerald / Redstone Dust / Emerald
+Gold Ingot / Emerald / Gold Ingot
+(4 Gold Ingots, 4 Emeralds, 1 Redstone Dust)
+
+GOOD FOR
+- Event Battle Royale stages
+- Server and friend-group mini-games
+- Adding Battle Royale elements to adventure or downloadable maps
+- Quick test environments for map creators
+
+NOTES
+- Requires Minecraft Bedrock 1.26.70 or newer
+- Install both the Behavior Pack and Resource Pack
+- Both the Base Block and Spawn Block are required to start a match
+- Survival or Adventure mode is recommended during matches
+- Transport is currently script-controlled formation movement (no vehicle model yet)
+- This is a prototype version; features may change
+- License: MIT
