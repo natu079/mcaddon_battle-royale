@@ -11,10 +11,13 @@ import {
 import type { TeleportOptions, Vector3 } from "@minecraft/server";
 import {
   BASE_BLOCK_ID,
+  DEFAULT_ROUND_SECONDS,
   DEFAULT_ZONE_RADIUS,
   DROP_HEIGHT,
   END_COUNTDOWN_TICKS,
+  MAX_ROUND_SECONDS,
   MAX_ZONE_RADIUS,
+  MIN_ROUND_SECONDS,
   MIN_ZONE_RADIUS,
   SPAWN_BLOCK_ID,
   TRANSPORT_TICKS,
@@ -68,6 +71,7 @@ interface MatchState {
   center: Vector3;
   finalCenter: { x: number; z: number };
   radius: number;
+  roundSeconds: number;
   transportStart: Vector3;
   transportEnd: Vector3;
   transportStartTick: number;
@@ -326,7 +330,21 @@ function clampRadius(value: number | undefined): number {
   return Math.min(MAX_ZONE_RADIUS, Math.max(MIN_ZONE_RADIUS, Math.round(value)));
 }
 
-function startMatch(originPlayer: Player, radiusOverride?: number): void {
+function clampRoundSeconds(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_ROUND_SECONDS;
+  }
+  return Math.min(
+    MAX_ROUND_SECONDS,
+    Math.max(MIN_ROUND_SECONDS, Math.round(value))
+  );
+}
+
+function startMatch(
+  originPlayer: Player,
+  radiusOverride?: number,
+  roundSecondsOverride?: number
+): void {
   const lang = langOf(originPlayer);
   if (activeMatch && activeMatch.phase !== "ended") {
     tell(originPlayer, text(lang, "alreadyRunning"));
@@ -343,6 +361,7 @@ function startMatch(originPlayer: Player, radiusOverride?: number): void {
   }
 
   const radius = clampRadius(radiusOverride ?? configuredRadius);
+  const roundSeconds = clampRoundSeconds(roundSecondsOverride);
   const center: Vector3 = baseCenter(registeredBase);
   const dimensionId = registeredBase.dimensionId;
   const routeHalf = radius;
@@ -397,6 +416,7 @@ function startMatch(originPlayer: Player, radiusOverride?: number): void {
     center,
     finalCenter,
     radius,
+    roundSeconds,
     transportStart,
     transportEnd,
     transportStartTick: system.currentTick,
@@ -410,7 +430,11 @@ function startMatch(originPlayer: Player, radiusOverride?: number): void {
   for (const player of players) {
     const pLang = langOf(player);
     tell(player, text(pLang, "start"));
-    showTitle(player, "§eBattle Royale§r", `§7Safe zone radius: ${radius}§r`);
+    showTitle(
+      player,
+      "§eBattle Royale§r",
+      `§7Radius: ${radius} / Round: ${roundSeconds}s§r`
+    );
     playSound(player, "random.portal.travel", 0.8, 1.0);
   }
 }
@@ -627,7 +651,7 @@ function spawnZoneWallParticles(
     return;
   }
   const circumference = 2 * Math.PI * radius;
-  const count = Math.min(140, Math.max(16, Math.ceil(circumference / 1.8)));
+  const count = Math.min(300, Math.max(16, Math.ceil(circumference / 0.85)));
   const molang = new MolangVariableMap();
   if (shrinking) {
     molang.setColorRGB("variable.color", { red: 1.0, green: 0.35, blue: 0.55 });
@@ -655,8 +679,8 @@ function spawnZoneWallParticles(
     } catch {
       // use center y
     }
-    for (let layer = 0; layer < 5; layer++) {
-      const y = baseY + 0.3 + layer * 1.15;
+    for (let layer = 0; layer < 8; layer++) {
+      const y = baseY + 0.3 + layer * 1.0;
       try {
         dimension.spawnParticle(
           "minecraft:colored_flame_particle",
@@ -673,7 +697,7 @@ function spawnZoneWallParticles(
 function handleBattlePhase(match: MatchState): void {
   const now = system.currentTick;
   const elapsed = now - match.battleStartTick;
-  const zone = computeZoneState(elapsed, match.radius);
+  const zone = computeZoneState(elapsed, match.radius, match.roundSeconds);
   const remaining = aliveCount(match);
   const damageTick = now % ZONE_DAMAGE_INTERVAL_TICKS === 0;
   const currentCenter = currentZoneCenter(match, zone.centerProgress);
@@ -910,14 +934,15 @@ system.beforeEvents.startup.subscribe((event) => {
   event.customCommandRegistry.registerCommand(
     {
       name: "battle_royale:start",
-      description: "バトロワを開始します（任意で安全地帯の半径）",
+      description: "バトロワを開始します（任意で安全地帯の半径・ラウンド秒数）",
       permissionLevel: CommandPermissionLevel.Any,
       cheatsRequired: false,
       optionalParameters: [
         { name: "radius", type: CustomCommandParamType.Float },
+        { name: "roundSeconds", type: CustomCommandParamType.Float },
       ],
     },
-    (origin, radiusArg) => {
+    (origin, radiusArg, roundArg) => {
       const player = origin.sourceEntity;
       if (!(player instanceof Player)) {
         return { status: CustomCommandStatus.Failure, message: "Player only" };
@@ -926,7 +951,11 @@ system.beforeEvents.startup.subscribe((event) => {
         typeof radiusArg === "number" && Number.isFinite(radiusArg)
           ? radiusArg
           : undefined;
-      system.run(() => startMatch(player, radius));
+      const roundSeconds =
+        typeof roundArg === "number" && Number.isFinite(roundArg)
+          ? roundArg
+          : undefined;
+      system.run(() => startMatch(player, radius, roundSeconds));
       return { status: CustomCommandStatus.Success };
     }
   );
@@ -1066,13 +1095,17 @@ system.beforeEvents.startup.subscribe((event) => {
           tell(player, `Transport ${progress}%`);
           return;
         }
-        const zone = computeZoneState(now - match.battleStartTick, match.radius);
+        const zone = computeZoneState(
+          now - match.battleStartTick,
+          match.radius,
+          match.roundSeconds
+        );
         tell(
           player,
           `Battle | Alive ${aliveCount(match)} | Radius ${Math.max(
             0,
             Math.round(zone.radius)
-          )}m`
+          )}m | Round ${match.roundSeconds}s`
         );
       });
       return { status: CustomCommandStatus.Success };
