@@ -6,11 +6,12 @@ export const SPAWN_BLOCK_ID = "battle_royale:spawn_block";
 export const DEFAULT_ZONE_RADIUS = 40;
 export const MIN_ZONE_RADIUS = 8;
 export const MAX_ZONE_RADIUS = 200;
-export const DEFAULT_SHRINK_DELAY_SECONDS = 60;
-export const MIN_SHRINK_DELAY_SECONDS = 0;
-export const MAX_SHRINK_DELAY_SECONDS = 3600;
-export const ZONE_SHRINK_TICKS = 24 * 20;
-export const ZONE_INTER_HOLD_TICKS = 12 * 20;
+export const DEFAULT_ROUND_SECONDS = 30;
+export const MIN_ROUND_SECONDS = 0;
+export const MAX_ROUND_SECONDS = 3600;
+export const DEFAULT_SHRINK_SECONDS = 20;
+export const MIN_SHRINK_SECONDS = 1;
+export const MAX_SHRINK_SECONDS = 3600;
 export const DROP_HEIGHT = 32;
 export const TRANSPORT_TICKS = 360;
 export const ZONE_DAMAGE = 2;
@@ -27,31 +28,25 @@ export interface ZoneStage {
 export const ZONE_SHRINK_TARGETS: ReadonlyArray<number> = [0.5, 0.25, 0.1, 0.05];
 
 export function buildZoneStages(
-  shrinkDelaySeconds: number,
+  roundSeconds: number,
+  shrinkSeconds: number,
   baseRadius: number
 ): ZoneStage[] {
-  const delayTicks = Math.max(0, Math.round(shrinkDelaySeconds * 20));
+  const holdTicks = Math.max(0, Math.round(roundSeconds * 20));
+  const shrinkTicks = Math.max(1, Math.round(shrinkSeconds * 20));
   const safeRadius = Math.max(1, baseRadius);
   const finalScale = Math.min(1, 1 / safeRadius);
   const targets: number[] = [...ZONE_SHRINK_TARGETS, finalScale];
   const stages: ZoneStage[] = [];
   let scale = 1;
-  if (delayTicks > 0) {
-    stages.push({ holdTicks: delayTicks, shrinkTicks: 0, toScale: scale });
+  if (holdTicks > 0) {
+    stages.push({ holdTicks, shrinkTicks: 0, toScale: scale });
   }
   targets.forEach((target, index) => {
-    stages.push({
-      holdTicks: 0,
-      shrinkTicks: ZONE_SHRINK_TICKS,
-      toScale: target,
-    });
+    stages.push({ holdTicks: 0, shrinkTicks, toScale: target });
     scale = target;
-    if (index < targets.length - 1) {
-      stages.push({
-        holdTicks: ZONE_INTER_HOLD_TICKS,
-        shrinkTicks: 0,
-        toScale: scale,
-      });
+    if (index < targets.length - 1 && holdTicks > 0) {
+      stages.push({ holdTicks, shrinkTicks: 0, toScale: scale });
     }
   });
   return stages;
@@ -68,9 +63,10 @@ export interface ZoneState {
 export function computeZoneState(
   elapsedTicks: number,
   baseRadius: number,
-  shrinkDelaySeconds: number = DEFAULT_SHRINK_DELAY_SECONDS
+  roundSeconds: number = DEFAULT_ROUND_SECONDS,
+  shrinkSeconds: number = DEFAULT_SHRINK_SECONDS
 ): ZoneState {
-  const stages = buildZoneStages(shrinkDelaySeconds, baseRadius);
+  const stages = buildZoneStages(roundSeconds, shrinkSeconds, baseRadius);
   const finalScale = stages[stages.length - 1]?.toScale ?? 1;
   const progressForScale = (scale: number): number => {
     if (finalScale >= 1) return 1;

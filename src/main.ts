@@ -11,13 +11,16 @@ import {
 import type { TeleportOptions, Vector3 } from "@minecraft/server";
 import {
   BASE_BLOCK_ID,
-  DEFAULT_SHRINK_DELAY_SECONDS,
+  DEFAULT_ROUND_SECONDS,
+  DEFAULT_SHRINK_SECONDS,
   DEFAULT_ZONE_RADIUS,
   DROP_HEIGHT,
   END_COUNTDOWN_TICKS,
-  MAX_SHRINK_DELAY_SECONDS,
+  MAX_ROUND_SECONDS,
+  MAX_SHRINK_SECONDS,
   MAX_ZONE_RADIUS,
-  MIN_SHRINK_DELAY_SECONDS,
+  MIN_ROUND_SECONDS,
+  MIN_SHRINK_SECONDS,
   MIN_ZONE_RADIUS,
   SPAWN_BLOCK_ID,
   TRANSPORT_TICKS,
@@ -71,7 +74,8 @@ interface MatchState {
   center: Vector3;
   finalCenter: { x: number; z: number };
   radius: number;
-  shrinkDelaySeconds: number;
+  roundSeconds: number;
+  shrinkSeconds: number;
   transportStart: Vector3;
   transportEnd: Vector3;
   transportStartTick: number;
@@ -330,20 +334,31 @@ function clampRadius(value: number | undefined): number {
   return Math.min(MAX_ZONE_RADIUS, Math.max(MIN_ZONE_RADIUS, Math.round(value)));
 }
 
-function clampShrinkDelaySeconds(value: number | undefined): number {
+function clampRoundSeconds(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) {
-    return DEFAULT_SHRINK_DELAY_SECONDS;
+    return DEFAULT_ROUND_SECONDS;
   }
   return Math.min(
-    MAX_SHRINK_DELAY_SECONDS,
-    Math.max(MIN_SHRINK_DELAY_SECONDS, Math.round(value))
+    MAX_ROUND_SECONDS,
+    Math.max(MIN_ROUND_SECONDS, Math.round(value))
+  );
+}
+
+function clampShrinkSeconds(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_SHRINK_SECONDS;
+  }
+  return Math.min(
+    MAX_SHRINK_SECONDS,
+    Math.max(MIN_SHRINK_SECONDS, Math.round(value))
   );
 }
 
 function startMatch(
   originPlayer: Player,
   radiusOverride?: number,
-  shrinkDelaySecondsOverride?: number
+  roundSecondsOverride?: number,
+  shrinkSecondsOverride?: number
 ): void {
   const lang = langOf(originPlayer);
   if (activeMatch && activeMatch.phase !== "ended") {
@@ -361,7 +376,8 @@ function startMatch(
   }
 
   const radius = clampRadius(radiusOverride ?? configuredRadius);
-  const shrinkDelaySeconds = clampShrinkDelaySeconds(shrinkDelaySecondsOverride);
+  const roundSeconds = clampRoundSeconds(roundSecondsOverride);
+  const shrinkSeconds = clampShrinkSeconds(shrinkSecondsOverride);
   const center: Vector3 = baseCenter(registeredBase);
   const dimensionId = registeredBase.dimensionId;
   const routeHalf = radius;
@@ -416,7 +432,8 @@ function startMatch(
     center,
     finalCenter,
     radius,
-    shrinkDelaySeconds,
+    roundSeconds,
+    shrinkSeconds,
     transportStart,
     transportEnd,
     transportStartTick: system.currentTick,
@@ -433,7 +450,7 @@ function startMatch(
     showTitle(
       player,
       "§eBattle Royale§r",
-      `§7Radius: ${radius} / Shrink in: ${shrinkDelaySeconds}s§r`
+      `§7Radius: ${radius} / Round: ${roundSeconds}s / Shrink: ${shrinkSeconds}s§r`
     );
     playSound(player, "random.portal.travel", 0.8, 1.0);
   }
@@ -697,7 +714,12 @@ function spawnZoneWallParticles(
 function handleBattlePhase(match: MatchState): void {
   const now = system.currentTick;
   const elapsed = now - match.battleStartTick;
-  const zone = computeZoneState(elapsed, match.radius, match.shrinkDelaySeconds);
+  const zone = computeZoneState(
+    elapsed,
+    match.radius,
+    match.roundSeconds,
+    match.shrinkSeconds
+  );
   const remaining = aliveCount(match);
   const damageTick = now % ZONE_DAMAGE_INTERVAL_TICKS === 0;
   const currentCenter = currentZoneCenter(match, zone.centerProgress);
@@ -934,15 +956,16 @@ system.beforeEvents.startup.subscribe((event) => {
   event.customCommandRegistry.registerCommand(
     {
       name: "battle_royale:start",
-      description: "バトロワを開始します（任意で安全地帯の半径・縮小開始までの秒数）",
+      description: "バトロワを開始します（任意で安全地帯の半径・ラウンド秒数・縮小秒数）",
       permissionLevel: CommandPermissionLevel.Any,
       cheatsRequired: false,
       optionalParameters: [
         { name: "radius", type: CustomCommandParamType.Float },
-        { name: "shrinkDelaySeconds", type: CustomCommandParamType.Float },
+        { name: "roundSeconds", type: CustomCommandParamType.Float },
+        { name: "shrinkSeconds", type: CustomCommandParamType.Float },
       ],
     },
-    (origin, radiusArg, delayArg) => {
+    (origin, radiusArg, roundArg, shrinkArg) => {
       const player = origin.sourceEntity;
       if (!(player instanceof Player)) {
         return { status: CustomCommandStatus.Failure, message: "Player only" };
@@ -951,11 +974,17 @@ system.beforeEvents.startup.subscribe((event) => {
         typeof radiusArg === "number" && Number.isFinite(radiusArg)
           ? radiusArg
           : undefined;
-      const shrinkDelaySeconds =
-        typeof delayArg === "number" && Number.isFinite(delayArg)
-          ? delayArg
+      const roundSeconds =
+        typeof roundArg === "number" && Number.isFinite(roundArg)
+          ? roundArg
           : undefined;
-      system.run(() => startMatch(player, radius, shrinkDelaySeconds));
+      const shrinkSeconds =
+        typeof shrinkArg === "number" && Number.isFinite(shrinkArg)
+          ? shrinkArg
+          : undefined;
+      system.run(() =>
+        startMatch(player, radius, roundSeconds, shrinkSeconds)
+      );
       return { status: CustomCommandStatus.Success };
     }
   );
@@ -1098,14 +1127,15 @@ system.beforeEvents.startup.subscribe((event) => {
         const zone = computeZoneState(
           now - match.battleStartTick,
           match.radius,
-          match.shrinkDelaySeconds
+          match.roundSeconds,
+          match.shrinkSeconds
         );
         tell(
           player,
           `Battle | Alive ${aliveCount(match)} | Radius ${Math.max(
             0,
             Math.round(zone.radius)
-          )}m | Shrink in ${match.shrinkDelaySeconds}s`
+          )}m | Round ${match.roundSeconds}s | Shrink ${match.shrinkSeconds}s`
         );
       });
       return { status: CustomCommandStatus.Success };
