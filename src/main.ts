@@ -383,7 +383,7 @@ function spawnZoneWallParticles(
     return;
   }
   const circumference = 2 * Math.PI * radius;
-  const count = Math.min(100, Math.max(12, Math.ceil(circumference / 2.5)));
+  const count = Math.min(140, Math.max(16, Math.ceil(circumference / 1.8)));
   const molang = new MolangVariableMap();
   if (shrinking) {
     molang.setColorRGB("variable.color", { red: 1.0, green: 0.35, blue: 0.55 });
@@ -411,8 +411,8 @@ function spawnZoneWallParticles(
     } catch {
       // use center y
     }
-    for (let layer = 0; layer < 4; layer++) {
-      const y = baseY + 0.4 + layer * 1.5;
+    for (let layer = 0; layer < 5; layer++) {
+      const y = baseY + 0.3 + layer * 1.15;
       try {
         dimension.spawnParticle(
           "minecraft:colored_flame_particle",
@@ -433,7 +433,7 @@ function handleBattlePhase(match: MatchState): void {
   const remaining = aliveCount(match);
   const damageTick = now % ZONE_DAMAGE_INTERVAL_TICKS === 0;
 
-  if (now % 10 === 0) {
+  if (now % 8 === 0) {
     spawnZoneWallParticles(match, zone.radius, zone.shrinking);
   }
 
