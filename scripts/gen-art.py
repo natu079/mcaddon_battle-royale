@@ -118,6 +118,7 @@ def draw_thumbnail(icon: Image.Image) -> Image.Image:
     image.alpha_composite(pixel_text("PROTOTYPE v0.2.0", 9, 2, orange), (340, 190))
     image.alpha_composite(pixel_text("DROP / SHRINK / SURVIVE", 7, 2, muted), (340, 232))
     image.alpha_composite(pixel_text("MINECRAFT BEDROCK ADDON", 7, 2, dim), (340, 270))
+    image.alpha_composite(pixel_text("NATUNOA Studio / natu079", 7, 2, (206, 186, 136, 255)), (340, 298))
     return image
 
 
